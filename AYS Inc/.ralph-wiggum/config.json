@@ -1,0 +1,19 @@
+{
+  "config": {
+    "projectName": "AYS Inc",
+    "agents": {
+      "plan": {
+        "agent": "gemini",
+        "model": "default"
+      },
+      "build": {
+        "agent": "gemini",
+        "model": "default"
+      }
+    },
+    "notifications": {},
+    "createdAt": "2026-08-11T18:05:00.000Z",
+    "updatedAt": "2026-08-11T18:05:00.000Z"
+  },
+  "sessions": []
+}
