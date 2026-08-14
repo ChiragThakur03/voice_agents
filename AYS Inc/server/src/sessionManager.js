@@ -3,6 +3,8 @@
  * Handles isolated, simultaneous call sessions with complete conversation state.
  */
 
+import { createInitialConversationState, transition, ConversationStates } from './conversationState.js';
+
 class SessionManager {
   constructor() {
     this.sessions = new Map();
@@ -37,6 +39,7 @@ class SessionManager {
       collectedInfo: {},
       missingInfo: ['intent_clarification'],
       currentCallState: 'INITIAL', // INITIAL, COLLECTING_INFO, CONFIRMING, TRANSFERRING, COMPLETED, TERMINATED
+      conversationState: createInitialConversationState(),
       currentAction: null,
       transferState: { status: 'none', targetStaff: null },
       escalationState: { escalated: false, ticketId: null },
@@ -74,6 +77,29 @@ class SessionManager {
     session.currentCallState = 'COMPLETED';
     session.endTime = new Date().toISOString();
     session.endedReason = reason;
+
+    // Advance formal conversation state to the appropriate terminal state.
+    // Use TERMINATED for abnormal endings, COMPLETED for normal ones.
+    const terminalState =
+      reason === 'silence_timeout' || reason === 'error'
+        ? ConversationStates.TERMINATED
+        : ConversationStates.COMPLETED;
+
+    try {
+      const current = session.conversationState.state;
+      // Only advance if the current state can reach the target terminal state.
+      if (current !== terminalState) {
+        session.conversationState = transition(session.conversationState, terminalState);
+      }
+    } catch (_) {
+      // If the transition is not directly allowed from the current state,
+      // force-set to the terminal state without going through canTransition.
+      // This keeps session cleanup safe even if the agent left the state mid-flow.
+      session.conversationState = {
+        state: terminalState,
+        history: [...session.conversationState.history, terminalState]
+      };
+    }
 
     return session;
   }

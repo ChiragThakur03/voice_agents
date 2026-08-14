@@ -4,6 +4,13 @@ import { sessionManager } from './src/sessionManager.js';
 import { AgentCore } from './src/agentCore.js';
 import { Repository } from './src/repository.js';
 import { ActionLayer } from './src/actionLayer.js';
+import {
+  validate,
+  validateCreateSession,
+  validateProcessTurn,
+  validateEndCall,
+  validateCancelAppointment
+} from './src/validation.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -17,7 +24,7 @@ app.get('/api/receptionist/health', (req, res) => {
 });
 
 // Start Call Session
-app.post('/api/receptionist/start-session', (req, res) => {
+app.post('/api/receptionist/start-session', validate(validateCreateSession), (req, res) => {
   try {
     const { customSessionId } = req.body || {};
     const session = sessionManager.createSession(customSessionId);
@@ -34,16 +41,17 @@ app.post('/api/receptionist/start-session', (req, res) => {
 });
 
 // Process Turn in Session
-app.post('/api/receptionist/process-turn', (req, res) => {
+app.post('/api/receptionist/process-turn', validate(validateProcessTurn), (req, res) => {
   try {
     const { sessionId, text } = req.body;
-    if (!sessionId) {
-      return res.status(400).json({ success: false, error: 'Missing required sessionId' });
-    }
 
     const session = sessionManager.getSession(sessionId);
     if (!session) {
-      return res.status(404).json({ success: false, error: 'Call session not found or expired' });
+      return res.status(404).json({
+        success: false,
+        errorCategory: 'INVALID_SESSION',
+        message: 'Call session not found or has already ended.'
+      });
     }
 
     const result = AgentCore.processTurn(session, text);
@@ -54,17 +62,14 @@ app.post('/api/receptionist/process-turn', (req, res) => {
       ...result
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, errorCategory: 'INTERNAL_ERROR', message: 'An internal error occurred.' });
   }
 });
 
 // End Call Session
-app.post('/api/receptionist/end-session', (req, res) => {
+app.post('/api/receptionist/end-session', validate(validateEndCall), (req, res) => {
   try {
     const { sessionId, reason } = req.body;
-    if (!sessionId) {
-      return res.status(400).json({ success: false, error: 'Missing required sessionId' });
-    }
 
     const session = sessionManager.endSession(sessionId, reason || 'user_hung_up');
     if (session) {
@@ -73,7 +78,7 @@ app.post('/api/receptionist/end-session', (req, res) => {
 
     res.json({ success: true, sessionId, status: 'ENDED' });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, errorCategory: 'INTERNAL_ERROR', message: 'An internal error occurred.' });
   }
 });
 
@@ -116,7 +121,7 @@ app.get('/api/receptionist/appointments', (req, res) => {
 });
 
 // Cancel Appointment
-app.post('/api/receptionist/appointments/cancel', (req, res) => {
+app.post('/api/receptionist/appointments/cancel', validate(validateCancelAppointment), (req, res) => {
   const { id } = req.body;
   const result = ActionLayer.cancelAppointment(id);
   res.json(result);
